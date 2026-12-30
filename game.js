@@ -8,7 +8,16 @@ const ALL=LISTS.flatMap(l=>l.verses), TEXT=Object.fromEntries(ALL), words=ref=>T
 
 // --- what this phone remembers. v: { ref: {s: stage 0-4, t: last time} }
 const S=Object.assign({v:{},round:1,list:0,music:true,speed:'gentle',best:{},streak:0,last:''},(()=>{ try{ return JSON.parse(localStorage.getItem('planted'))||{}; }catch{ return {}; } })());
-if(location.hash.startsWith('#from-')){ try{ const o=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6))))); for(const r in o.v) if(TEXT[r]&&(S.v[r]?.s||0)<=o.v[r].s) S.v[r]={s:Math.max(0,Math.min(4,o.v[r].s|0)),t:+o.v[r].t||0}; for(const k in o.best) if(+o.best[k]>(S.best[k]||0)) S.best[k]=+o.best[k]; if((o.streak|0)>S.streak){ S.streak=o.streak|0; S.last=+o.last||0; } if((o.open|0)>(S.open||0)) S.open=Math.min(LISTS.length-1,o.open|0); if((o.round|0)>S.round) S.round=o.round|0; if(o.ch&&!S.ch) S.ch=Object.fromEntries(Object.entries(o.ch).filter(([k,m])=>isChap(k)&&m?.best).map(([k,m])=>[k,{best:Object.fromEntries(Object.entries(m.best).map(([a,b])=>[a,+b||0])),from:m.from|0||1,streak:m.streak|0}])); }catch{} history.replaceState(null,'',location.pathname); }
+// Progress carried over from the old address (its page sends it along as #from-...). Everything is checked, and the
+// better of the two is kept, so opening an old link twice changes nothing.
+function adopt(o){ const n=x=>Math.max(0,Math.min(1e14,+x||0)), small=(a,b,ok)=>{ for(const k in b||{}) if(ok.test(k)&&n(b[k])>(a[k]||0)) a[k]=n(b[k]); return a; }, fresh=!Object.keys(S.v).length&&!S.ch;
+  for(const r in o.v) if(TEXT[r]&&o.v[r]){ const s=Math.min(4,n(o.v[r].s)|0), t=Math.min(Date.now(),n(o.v[r].t)), m=S.v[r]; if(!m||s>m.s||(s===m.s&&t>m.t)) S.v[r]={s,t}; }
+  small(S.best,o.best,/^[\w :]{1,40}$/); if(o.top&&typeof o.top==='object') S.top=small(S.top||{},o.top,/^(gentle|steady|swift)$/);
+  if(n(o.last)>(+S.last||0)){ S.last=n(o.last); S.streak=n(o.streak)|0; }
+  S.open=Math.min(LISTS.length-1,Math.max(S.open||0,n(o.open)|0)); S.round=Math.max(S.round,n(o.round)|0);
+  for(const k in o.ch) if(isChap(k)&&o.ch[k]){ const a=o.ch[k], m=(S.ch||={})[k]||={best:{},from:Math.max(1,n(a.from)|0),streak:0}; small(m.best,a.best,/^(gentle|steady|swift)[0-2]$/); m.streak=Math.max(m.streak|0,n(a.streak)|0); if(n(a.score)>(m.score||0)) m.score=n(a.score); }
+  if(fresh){ if(isChap(o.chap)) S.chap=o.chap; if(/^(gentle|steady|swift)$/.test(o.speed)) S.speed=o.speed; if([0,1,2].includes(o.help)) S.help=o.help; for(const k of ['music','buzz']) if(typeof o[k]==='boolean') S[k]=o[k]; S.list=Math.min(S.open,n(o.list)|0); } }
+if(location.hash.startsWith('#from-')){ try{ adopt(JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))))); localStorage.setItem('planted',JSON.stringify(S)); }catch{} history.replaceState(null,'',location.pathname); }
 const listOf=ref=>LISTS.findIndex(l=>l.verses.some(v=>v[0]===ref));
 if(S.open===undefined) S.open=Math.max(0,...Object.keys(S.v).map(listOf)); // themes reached before there were locks stay open
 delete S.bag; delete S.mix; delete S.turn;
@@ -255,7 +264,7 @@ function take(g,c){ g.ghost?.remove(); if(g.still){ g.still=false; g.set=g.i; cu
   if(say.length){ B.querySelectorAll('.shout').forEach(e=>e.remove()); const t=say.join(' · '), half=Math.min(g.W/2,t.length*5.6+22); shout(t,up||life||gift?g.W/2:Math.max(half,Math.min(g.W-half,X)),Y); }
   if(g.i===g.ws.length){ g.done=true; lit(g); return climbed(g,true); } lit(g); }
 // The picture is drawn as the summary opens, so it is ready inside the tap: phones refuse a share that comes late.
-const LINK='sword.fbckjv.app/planted', loadPic=src=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=src; });
+const LINK='planted.fbckjv.app', loadPic=src=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=src; });
 function brag(g,all){ const pct=Math.max(0,Math.floor((1-Math.min(g.i,g.missed.size)/Math.max(1,g.i))*100)), what=all?(g.from===1?`Climbed all of ${g.name}`:`Climbed ${g.name}:${g.from} to the end`):`Reached ${g.name}:${g.verse}`;
   const title=all?(g.from===1?`${g.name} Complete!`:`${g.name} to the End!`):`Reached ${g.name}:${g.verse}`, sub=`${all&&g.from===1&&g.help===2?'From memory · ':''}${pct}% flawless`;
   return { what, pct, title, sub, text:`${what}: ${g.top} word${g.top===1?'':'s'} in a row, ${pct}% flawless! Can you beat it? https://${LINK}` }; }
